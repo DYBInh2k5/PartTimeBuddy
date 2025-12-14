@@ -1,0 +1,26 @@
+{
+  "name": "part-time-buddy",
+  "version": "1.0.0",
+  "description": "Nền tảng kết nối sinh viên với việc làm bán thời gian",
+  "main": "index.js",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:backend\" \"npm run dev:mobile\"",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:mobile": "cd mobile-app && npm start",
+    "install:all": "npm install && cd backend && npm install && cd ../mobile-app && npm install",
+    "build": "cd backend && npm run build",
+    "test": "cd backend && npm test"
+  },
+  "keywords": [
+    "part-time",
+    "jobs",
+    "students",
+    "react-native",
+    "nodejs"
+  ],
+  "author": "Part-Time Buddy Team",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
