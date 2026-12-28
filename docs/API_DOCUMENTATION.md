@@ -1,197 +1,117 @@
-# Part-Time Buddy API Documentation
+# Tài liệu API — Part-Time Buddy
 
-## Base URL
-```
-http://localhost:3000/api
-```
+Tài liệu này mô tả chính xác các API endpoint đang có trong `backend/src/routes/`.
 
-## Authentication
-Sử dụng JWT Bearer token trong header:
-```
-Authorization: Bearer <token>
-```
+- **Base URL (Local):** `http://localhost:3000/api`
+- **Swagger UI (chỉ bật khi chạy `server.js`):** `http://localhost:3000/api-docs`
+- **Xác thực:** JWT Bearer Token trong header:
+  ```http
+  Authorization: Bearer <token>
+  ```
 
-## Endpoints
+---
 
-### Authentication
+## 1. Hệ thống & Health Check
 
-#### POST /auth/register
-Đăng ký tài khoản mới
+| Method | Endpoint | Auth | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/health` | Không | Trả về trạng thái server, kết nối MongoDB (`connected` / `disconnected`), version. |
+| `GET` | `/api/status` | Không | Trả về tên API, version, `NODE_ENV`, timestamp. |
 
-**Request Body:**
-```json
-{
-  "email": "user@example.com",
-  "password": "password123",
-  "role": "student", // hoặc "employer"
-  "fullName": "Nguyễn Văn A",
-  "phone": "0123456789"
-}
-```
+---
 
-**Response:**
-```json
-{
-  "message": "Đăng ký thành công",
-  "token": "jwt_token_here",
-  "user": {
-    "id": "user_id",
-    "email": "user@example.com",
+## 2. Authentication (`/api/auth`)
+
+Nguồn: `backend/src/routes/auth.js`
+
+### `POST /api/auth/register`
+Đăng ký tài khoản mới (`student` hoặc `employer`).
+
+- **Body (Joi validated):**
+  ```json
+  {
+    "email": "student@example.com",
+    "password": "password123",
     "role": "student",
-    "profile": {
-      "fullName": "Nguyễn Văn A",
-      "phone": "0123456789"
-    }
+    "fullName": "Nguyễn Văn A",
+    "phone": "0123456789"
   }
-}
-```
+  ```
+- **Response (`201 Created`):** Trả về `message`, `token` (JWT hạn `7d`), `user` (`id`, `email`, `role`, `profile`).
 
-#### POST /auth/login
-Đăng nhập
+### `POST /api/auth/login`
+Đăng nhập và cập nhật `lastLogin`.
 
-**Request Body:**
-```json
-{
-  "email": "user@example.com",
-  "password": "password123"
-}
-```
+- **Body:** `{ "email": "...", "password": "..." }`
+- **Response (`200 OK`):** `{ message, token, user }`. Trả về `401` nếu sai email/mật khẩu.
 
-#### GET /auth/me
-Lấy thông tin user hiện tại (yêu cầu authentication)
+### `GET /api/auth/me`
+Lấy thông tin chi tiết user hiện tại (bỏ trường `password`). Yêu cầu `Authorization: Bearer <token>`.
 
-### Jobs
+---
 
-#### GET /jobs
-Lấy danh sách việc làm
+## 3. Jobs (`/api/jobs`)
 
-**Query Parameters:**
-- `page`: Trang (default: 1)
-- `limit`: Số lượng mỗi trang (default: 10)
-- `category`: Loại công việc
-- `city`: Thành phố
-- `salaryMin`: Lương tối thiểu
-- `salaryMax`: Lương tối đa
-- `lat`, `lng`: Tọa độ để tìm kiếm theo vị trí
-- `radius`: Bán kính tìm kiếm (km, default: 10)
-- `search`: Từ khóa tìm kiếm
+Nguồn: `backend/src/routes/jobs.js`
 
-**Response:**
-```json
-{
-  "jobs": [
-    {
-      "_id": "job_id",
-      "title": "Nhân viên bán hàng part-time",
-      "description": "Mô tả công việc...",
-      "category": "retail",
-      "location": {
-        "address": "123 Đường ABC",
-        "city": "Hồ Chí Minh",
-        "coordinates": { "lat": 10.762622, "lng": 106.660172 }
-      },
-      "salary": {
-        "type": "hourly",
-        "amount": 50000,
-        "currency": "VND"
-      },
-      "employer": {
-        "profile": { "fullName": "Công ty ABC" },
-        "employerProfile": { "companyName": "ABC Store" }
-      },
-      "createdAt": "2024-01-01T00:00:00.000Z"
-    }
-  ],
-  "pagination": {
-    "page": 1,
-    "limit": 10,
-    "total": 50,
-    "pages": 5
-  }
-}
-```
+### `GET /api/jobs`
+Lấy danh sách việc làm có `status: 'active'` kèm phân trang và bộ lọc.
 
-#### POST /jobs
-Tạo việc làm mới (chỉ employer)
+- **Query Parameters:**
+  - `page` (mặc định `1`), `limit` (mặc định `10`)
+  - `category`: `food-service` | `retail` | `tutoring` | `delivery` | `office-work` | `event-staff` | `other`
+  - `city`: tìm gần đúng (case-insensitive regex) theo `location.city`
+  - `salaryMin`, `salaryMax`: lọc theo `salary.amount`
+  - `lat`, `lng`, `radius` (km, mặc định `10`): tìm kiếm địa lý `$near` trên `location.coordinates`
+  - `search`: `$text` search trên `title`, `description`, `tags`
+- **Response (`200 OK`):** `{ jobs: [...], pagination: { page, limit, total, pages } }`
 
-**Request Body:**
-```json
-{
-  "title": "Nhân viên bán hàng part-time",
-  "description": "Mô tả công việc chi tiết...",
-  "category": "retail",
-  "location": {
-    "address": "123 Đường ABC, Quận 1",
-    "city": "Hồ Chí Minh",
-    "coordinates": { "lat": 10.762622, "lng": 106.660172 }
-  },
-  "salary": {
-    "type": "hourly",
-    "amount": 50000
-  },
-  "workingHours": {
-    "type": "flexible",
-    "totalHoursPerWeek": 20
-  },
-  "requirements": {
-    "skills": ["bán hàng", "giao tiếp"],
-    "experience": "Không yêu cầu kinh nghiệm"
-  },
-  "applicationDeadline": "2024-02-01T00:00:00.000Z",
-  "startDate": "2024-02-05T00:00:00.000Z"
-}
-```
+### `GET /api/jobs/:id`
+Lấy chi tiết 1 việc làm (populate `employer` và `applications.applicant`), đồng thời tự động tăng `views` lên 1.
 
-#### GET /jobs/:id
-Lấy chi tiết việc làm
+### `POST /api/jobs`
+Tạo việc làm mới. Yêu cầu JWT + `role === 'employer'`.
 
-#### POST /jobs/:id/apply
-Ứng tuyển việc làm (chỉ student)
+- **Body (Joi validated):** `title`, `description`, `category`, `location` (`address`, `city`, `district?`, `coordinates`), `salary` (`type`: `hourly` | `daily` | `fixed`, `amount`), `workingHours` (`type`: `flexible` | `fixed`, `totalHoursPerWeek?`), `requirements?`, `applicationDeadline?`, `startDate?`.
+- **Lỗi hiện tại cần lưu ý:** `createJobSchema` đang validate `location.coordinates` dạng `{ lat, lng }`, trong khi Mongoose schema `Job.js` định nghĩa `coordinates` là mảng `[Number]` (`[lng, lat]`).
 
-**Request Body:**
-```json
-{
-  "message": "Tôi rất quan tâm đến vị trí này..."
-}
-```
+### `POST /api/jobs/:id/apply`
+Ứng tuyển vào việc làm. Yêu cầu JWT + `role === 'student'`.
 
-### Users
+- **Body:** `{ "message": "Lời nhắn ứng tuyển (optional)" }`
+- **Lưu ý:** Chặn ứng tuyển trùng lặp trên cùng 1 job (`400 Bad Request`).
 
-#### PUT /users/profile
-Cập nhật thông tin cá nhân
+> [!WARNING]
+> **Endpoint còn thiếu:** `web-app/src/services/api.js` và `mobile-app/src/services/api.js` có gọi `PUT /api/jobs/:id` và `DELETE /api/jobs/:id`, nhưng `backend/src/routes/jobs.js` chưa triển khai 2 route này, cũng như chưa có route duyệt/từ chối ứng viên.
 
-#### POST /users/avatar
-Upload avatar
+---
 
-#### GET /users/applications
-Lấy danh sách đơn ứng tuyển của user
+## 4. Users (`/api/users`)
 
-#### POST /users/:id/rate
-Đánh giá user
+Nguồn: `backend/src/routes/users.js`
 
-### Notifications
+| Method | Endpoint | Auth | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `PUT` | `/api/users/profile` | JWT | Cập nhật `profile`, `studentProfile`, `employerProfile`. |
+| `POST` | `/api/users/avatar` | JWT | Upload field `avatar` (ảnh tối đa 5MB qua Multer memoryStorage). **Hiện tại đang mock URL** `https://api.example.com/avatars/<userId>.jpg`. |
+| `GET` | `/api/users/applications` | JWT (`student`) | Lấy danh sách các job mà sinh viên đã ứng tuyển kèm trạng thái. |
+| `GET` | `/api/users/applicants` | JWT (`employer`) | Lấy danh sách toàn bộ ứng viên đã nộp đơn vào các job của nhà tuyển dụng. |
+| `POST` | `/api/users/:userId/rate` | JWT | Đánh giá user (`rating` từ 1–5, `comment`). |
 
-#### GET /notifications
-Lấy danh sách thông báo
+---
 
-#### PUT /notifications/:id/read
-Đánh dấu thông báo đã đọc
+## 5. Notifications (`/api/notifications`)
 
-#### POST /notifications/fcm-token
-Cập nhật FCM token cho push notification
+- Khi chạy `npm run dev` (`server-simple.js`), hệ thống dùng `notifications-simple.js`:
+  - `GET /api/notifications` -> luôn trả về `{ notifications: [], unreadCount: 0, pagination: { page: 1, limit: 20 } }`.
+  - `PUT /api/notifications/:id/read` -> trả về thông báo thành công giả lập.
+  - `POST /api/notifications/fcm-token` -> trả về thông báo thành công giả lập.
+- Khi chạy `npm start` (`server.js`), hệ thống dùng `notifications.js` (lưu MongoDB + Firebase Cloud Messaging, có thêm `PUT /api/notifications/read-all`).
 
-## Error Responses
+---
 
-Tất cả lỗi sẽ trả về format:
-```json
-{
-  "error": "Mô tả lỗi"
-}
-```
+## 6. Admin & Analytics (Đang tắt trong `server.js`)
 
-**HTTP Status Codes:**
-- 400: Bad Request
-- 401: Unauthorized
-- 403: Forbidden
-- 404: Not Found
-- 500: Internal Server Error
+Các file route đã được viết sẵn nhưng **đang bị comment** trong `server.js` (chưa mount):
+- `backend/src/routes/admin.js` (`/api/admin/*`): Yêu cầu `auth` + `adminAuth` (email nằm trong `ADMIN_EMAILS`). Có `/dashboard`, `/users`, `/users/:id/toggle-status`, `/jobs`, v.v.
+- `backend/src/routes/analytics.js` (`/api/analytics/*`): Có `/job-trends`, `/salary-insights`, `/user-activity`, `/location-heatmap` (phụ thuộc `cacheService` Redis và `aiService`).

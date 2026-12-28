@@ -1,0 +1,42 @@
+export const USER_ROLES = ['student', 'employer', 'admin'] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+export const GENDER_OPTIONS = ['male', 'female', 'other'] as const;
+export type Gender = (typeof GENDER_OPTIONS)[number];
+
+export const JOB_CATEGORIES = [
+  'food-service',
+  'retail',
+  'tutoring',
+  'delivery',
+  'office-work',
+  'event-staff',
+  'other',
+] as const;
+export type JobCategory = (typeof JOB_CATEGORIES)[number];
+
+export const SALARY_TYPES = ['hourly', 'daily', 'fixed'] as const;
+export type SalaryType = (typeof SALARY_TYPES)[number];
+
+export const WORK_SCHEDULE_TYPES = ['flexible', 'fixed'] as const;
+export type WorkScheduleType = (typeof WORK_SCHEDULE_TYPES)[number];
+
+export const JOB_STATUSES = ['active', 'paused', 'closed', 'expired'] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+
+export const APPLICATION_STATUSES = [
+  'pending',
+  'shortlisted',
+  'accepted',
+  'rejected',
+  'withdrawn',
+] as const;
+export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+
+export const NOTIFICATION_TYPES = [
+  'job_match',
+  'application_update',
+  'new_applicant',
+  'system',
+] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
