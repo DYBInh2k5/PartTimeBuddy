@@ -17,6 +17,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run db:generate
+      - run: npm run build --workspace=@ptb/shared
+      - run: npm run build --workspace=@ptb/db
       - run: npm run typecheck
       - run: npm run build
       - run: npm run test
