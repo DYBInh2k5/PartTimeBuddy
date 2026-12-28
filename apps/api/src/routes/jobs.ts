@@ -158,6 +158,20 @@ export async function jobRoutes(app: FastifyInstance) {
     return reply.send({ jobs: ranked });
   });
 
+  // List jobs posted by logged-in employer (all statuses)
+  app.get('/mine', { preHandler: requireRole('employer') }, async (request, reply) => {
+    const jobs = await prisma.job.findMany({
+      where: { employerId: request.authUser!.userId },
+      include: {
+        shifts: true,
+        _count: { select: { applications: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return reply.send({ jobs: jobs.map(serializeJob) });
+  });
+
   // Get job detail
   app.get('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };

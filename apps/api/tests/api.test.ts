@@ -68,6 +68,16 @@ describe('Part-Time Buddy API v3', () => {
     assert.equal(res.statusCode, 400);
   });
 
+  it('GET /api/jobs/mine forbids student role with 403', async () => {
+    const studentToken = signAccessToken({ userId: 'student-1', role: 'student' });
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/jobs/mine',
+      headers: { authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(res.statusCode, 403);
+  });
+
   it('computeJobMatchScore ranks matching skills, shifts, distance, and verified employer high', () => {
     const result = computeJobMatchScore(
       {

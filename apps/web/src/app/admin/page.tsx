@@ -19,6 +19,13 @@ interface AdminOverview {
     employerProfile?: { companyName?: string | null; verified: boolean } | null;
     _count: { postedJobs: number };
   }>;
+  users: Array<{
+    id: string;
+    email: string;
+    fullName: string;
+    role: string;
+    isActive: boolean;
+  }>;
 }
 
 export default function AdminPage() {
@@ -45,6 +52,14 @@ export default function AdminPage() {
     await apiFetch(`/admin/employers/${userId}/verify`, {
       method: 'PATCH',
       body: JSON.stringify({ verified }),
+    });
+    load();
+  };
+
+  const toggleUserStatus = async (userId: string, isActive: boolean) => {
+    await apiFetch(`/admin/users/${userId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
     });
     load();
   };
@@ -115,6 +130,41 @@ export default function AdminPage() {
                   </div>
                 );
               })}
+            </div>
+          </section>
+
+          <section className="mt-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+            <h2 className="text-lg font-bold text-slate-900">Quản lý Tài khoản Người dùng</h2>
+            <div className="mt-4 space-y-2.5">
+              {data.users.map((u) => (
+                <div
+                  key={u.id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-3.5"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {u.fullName}{' '}
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                        {u.role}
+                      </span>
+                    </p>
+                    <p className="text-xs text-slate-500">{u.email}</p>
+                  </div>
+
+                  {u.role !== 'admin' && (
+                    <button
+                      onClick={() => toggleUserStatus(u.id, !u.isActive)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                        u.isActive
+                          ? 'bg-red-50 text-red-700 hover:bg-red-100'
+                          : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      }`}
+                    >
+                      {u.isActive ? 'Khóa tài khoản' : 'Mở khóa'}
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           </section>
         </>

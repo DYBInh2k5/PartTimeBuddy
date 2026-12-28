@@ -179,6 +179,19 @@ export default function ApplicationsPage() {
     router.push('/messages');
   };
 
+  const withdrawApp = async (jobId: string, applicationId: string) => {
+    setError(null);
+    try {
+      await apiFetch(`/jobs/${jobId}/withdraw`, { method: 'PATCH' });
+      setStudentApps((prev) =>
+        prev.map((a) => (a.id === applicationId ? { ...a, status: 'withdrawn' } : a))
+      );
+      setNotice('Đã rút đơn ứng tuyển.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể rút đơn');
+    }
+  };
+
   if (authLoading || loading) {
     return <main className="mx-auto max-w-5xl px-4 py-10">Đang tải...</main>;
   }
@@ -274,6 +287,14 @@ export default function ApplicationsPage() {
                       className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800"
                     >
                       Đánh giá NTD
+                    </button>
+                  )}
+                  {['pending', 'shortlisted', 'interview'].includes(app.status) && (
+                    <button
+                      onClick={() => withdrawApp(app.job.id, app.id)}
+                      className="rounded-lg border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    >
+                      Rút đơn
                     </button>
                   )}
                 </div>

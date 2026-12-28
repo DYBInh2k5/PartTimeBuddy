@@ -41,7 +41,7 @@ export default function JobsPage() {
   const { user } = useAuth();
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
-  const [tab, setTab] = useState<'all' | 'recommended'>('all');
+  const [tab, setTab] = useState<'all' | 'recommended' | 'saved'>('all');
   const [category, setCategory] = useState<JobCategory | ''>('');
   const [search, setSearch] = useState('');
   const [showMap, setShowMap] = useState(false);
@@ -55,6 +55,9 @@ export default function JobsPage() {
     try {
       if (tab === 'recommended' && user?.role === 'student') {
         const data = await apiFetch<{ jobs: JobItem[] }>('/jobs/recommended');
+        setJobs(data.jobs);
+      } else if (tab === 'saved' && user?.role === 'student') {
+        const data = await apiFetch<{ jobs: JobItem[] }>('/users/saved-jobs');
         setJobs(data.jobs);
       } else {
         const params = new URLSearchParams();
@@ -130,6 +133,14 @@ export default function JobsPage() {
               }`}
             >
               Gợi ý cho tôi
+            </button>
+            <button
+              onClick={() => setTab('saved')}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                tab === 'saved' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-600'
+              }`}
+            >
+              Đã lưu ({savedIds.size})
             </button>
           </div>
         )}

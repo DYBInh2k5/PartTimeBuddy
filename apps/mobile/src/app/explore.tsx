@@ -4,19 +4,31 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/contexts/auth-context';
 
 export default function AccountScreen() {
-  const { user, loading, login, logout } = useAuth();
+  const { user, loading, login, register, logout } = useAuth();
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [role, setRole] = useState<'student' | 'employer'>('student');
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('student1@example.com');
   const [password, setPassword] = useState('password123');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleLogin = async () => {
+  const handleSubmit = async () => {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
+      if (mode === 'login') {
+        await login(email.trim(), password);
+      } else {
+        await register({
+          email: email.trim(),
+          password,
+          role,
+          fullName: fullName.trim(),
+        });
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Đăng nhập thất bại');
+      setError(err instanceof Error ? err.message : 'Thao tác thất bại');
     } finally {
       setSubmitting(false);
     }
@@ -40,7 +52,51 @@ export default function AccountScreen() {
           </View>
         ) : (
           <View style={styles.form}>
+            <View style={styles.tabRow}>
+              <Pressable
+                onPress={() => setMode('login')}
+                style={[styles.tabBtn, mode === 'login' && styles.tabBtnActive]}
+              >
+                <Text style={[styles.tabText, mode === 'login' && styles.tabTextActive]}>
+                  Đăng nhập
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setMode('register')}
+                style={[styles.tabBtn, mode === 'register' && styles.tabBtnActive]}
+              >
+                <Text style={[styles.tabText, mode === 'register' && styles.tabTextActive]}>
+                  Đăng ký
+                </Text>
+              </Pressable>
+            </View>
+
             {error && <Text style={styles.error}>{error}</Text>}
+
+            {mode === 'register' && (
+              <>
+                <View style={styles.tabRow}>
+                  {(['student', 'employer'] as const).map((r) => (
+                    <Pressable
+                      key={r}
+                      onPress={() => setRole(r)}
+                      style={[styles.tabBtn, role === r && styles.tabBtnActive]}
+                    >
+                      <Text style={[styles.tabText, role === r && styles.tabTextActive]}>
+                        {r === 'student' ? 'Sinh viên' : 'Nhà tuyển dụng'}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput
+                  value={fullName}
+                  onChangeText={setFullName}
+                  placeholder="Họ và tên"
+                  style={styles.input}
+                />
+              </>
+            )}
+
             <TextInput
               value={email}
               onChangeText={setEmail}
@@ -56,9 +112,9 @@ export default function AccountScreen() {
               placeholder="Mật khẩu"
               style={styles.input}
             />
-            <Pressable onPress={handleLogin} disabled={submitting} style={styles.loginBtn}>
+            <Pressable onPress={handleSubmit} disabled={submitting} style={styles.loginBtn}>
               <Text style={styles.loginText}>
-                {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+                {submitting ? 'Đang xử lý...' : mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}
               </Text>
             </Pressable>
           </View>
@@ -84,8 +140,8 @@ const styles = StyleSheet.create({
   roleBadge: {
     alignSelf: 'flex-start',
     marginTop: 4,
-    backgroundColor: '#eff6ff',
-    color: '#1d4ed8',
+    backgroundColor: '#eef2ff',
+    color: '#4338ca',
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 6,
@@ -102,6 +158,18 @@ const styles = StyleSheet.create({
   },
   logoutText: { fontSize: 14, fontWeight: '600', color: '#334155' },
   form: { marginTop: 14, gap: 10 },
+  tabRow: { flexDirection: 'row', gap: 8 },
+  tabBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  tabBtnActive: { borderColor: '#4f46e5', backgroundColor: '#eef2ff' },
+  tabText: { fontSize: 13, fontWeight: '600', color: '#475569' },
+  tabTextActive: { color: '#4338ca' },
   error: { fontSize: 13, color: '#b91c1c', backgroundColor: '#fef2f2', padding: 8, borderRadius: 6 },
   input: {
     borderWidth: 1,
@@ -112,7 +180,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   loginBtn: {
-    backgroundColor: '#2563eb',
+    backgroundColor: '#4f46e5',
     borderRadius: 8,
     paddingVertical: 12,
     alignItems: 'center',

@@ -14,6 +14,13 @@ interface AuthContextValue {
   user: MobileUser | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  register: (input: {
+    email: string;
+    password: string;
+    role: 'student' | 'employer';
+    fullName: string;
+    phone?: string;
+  }) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -57,6 +64,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(data.user);
   };
 
+  const register = async (input: {
+    email: string;
+    password: string;
+    role: 'student' | 'employer';
+    fullName: string;
+    phone?: string;
+  }) => {
+    const data = await apiFetch<{
+      accessToken: string;
+      refreshToken: string;
+      user: MobileUser;
+    }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    await setTokens(data.accessToken, data.refreshToken);
+    setUser(data.user);
+  };
+
   const logout = async () => {
     const refreshToken = await getRefreshToken();
     if (refreshToken) {
@@ -70,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

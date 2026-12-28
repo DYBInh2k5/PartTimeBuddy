@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { JOB_CATEGORIES, JOB_CATEGORY_LABELS, type JobCategory } from '@ptb/shared';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/contexts/auth-context';
@@ -32,6 +33,7 @@ interface JobItem {
 
 export default function JobsFeedScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<JobCategory | null>(null);
   const [mode, setMode] = useState<'all' | 'recommended'>('all');
@@ -166,7 +168,9 @@ export default function JobsFeedScreen() {
                 )}
               </View>
 
-              <Text style={styles.cardTitle}>{item.title}</Text>
+              <Pressable onPress={() => router.push({ pathname: '/job/[id]', params: { id: item.id } })}>
+                <Text style={styles.cardTitle}>{item.title}</Text>
+              </Pressable>
               <Text style={styles.company}>
                 {item.employer?.employerProfile?.companyName ?? item.employer?.fullName}
                 {item.employer?.employerProfile?.verified ? ' • Verified' : ''}
