@@ -19,10 +19,12 @@ export function Navbar() {
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-bold text-white shadow-sm">
-              PB
-            </span>
+          <Link href="/" className="flex items-center gap-2.5">
+            <img
+              src="/logo.png"
+              alt="Part-Time Buddy"
+              className="h-8 w-8 rounded-lg object-cover shadow-sm"
+            />
             <span className="text-base font-bold tracking-tight text-slate-900">
               Part-Time Buddy
             </span>

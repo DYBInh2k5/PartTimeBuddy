@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -80,9 +81,12 @@ export default function JobsFeedScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Part-Time Buddy</Text>
-          <Text style={styles.subtitle}>Việc làm bán thời gian thông minh</Text>
+        <View style={styles.brandRow}>
+          <Image source={require('@/assets/images/icon.png')} style={styles.brandIcon} />
+          <View>
+            <Text style={styles.title}>Part-Time Buddy</Text>
+            <Text style={styles.subtitle}>Việc làm bán thời gian thông minh</Text>
+          </View>
         </View>
         {user?.role === 'student' && (
           <View style={styles.modeSwitch}>
@@ -211,7 +215,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  title: { fontSize: 22, fontWeight: '700', color: '#0f172a' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandIcon: { width: 36, height: 36, borderRadius: 10 },
+  title: { fontSize: 20, fontWeight: '700', color: '#0f172a' },
   subtitle: { fontSize: 12, color: '#64748b', marginTop: 2 },
   modeSwitch: {
     flexDirection: 'row',
