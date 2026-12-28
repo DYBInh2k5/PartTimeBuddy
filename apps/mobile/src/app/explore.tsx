@@ -1,10 +1,19 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/contexts/auth-context';
+
+interface NotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  readAt: string | null;
+}
 
 export default function AccountScreen() {
   const { user, loading, login, register, logout } = useAuth();
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [role, setRole] = useState<'student' | 'employer'>('student');
   const [fullName, setFullName] = useState('');
@@ -12,6 +21,18 @@ export default function AccountScreen() {
   const [password, setPassword] = useState('password123');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    apiFetch<{ notifications: NotificationItem[] }>('/notifications')
+      .then((d) => setNotifications(d.notifications))
+      .catch(() => undefined);
+  }, [user]);
+
+  const markAllRead = async () => {
+    await apiFetch('/notifications/read-all', { method: 'PATCH' }).catch(() => undefined);
+    setNotifications((prev) => prev.map((n) => ({ ...n, readAt: n.readAt ?? 'read' })));
+  };
 
   const handleSubmit = async () => {
     setError(null);
@@ -36,8 +57,9 @@ export default function AccountScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Tài khoản</Text>
+      <ScrollView>
+        <View style={styles.card}>
+          <Text style={styles.title}>Tài khoản</Text>
 
         {loading ? (
           <Text style={styles.muted}>Đang kiểm tra đăng nhập...</Text>
@@ -49,6 +71,30 @@ export default function AccountScreen() {
             <Pressable onPress={logout} style={styles.logoutBtn}>
               <Text style={styles.logoutText}>Đăng xuất</Text>
             </Pressable>
+
+            <View style={styles.notifBox}>
+              <View style={styles.notifHeader}>
+                <Text style={styles.notifTitle}>Thông báo gần đây</Text>
+                {notifications.some((n) => !n.readAt) && (
+                  <Pressable onPress={markAllRead}>
+                    <Text style={styles.readAll}>Đọc tất cả</Text>
+                  </Pressable>
+                )}
+              </View>
+              {notifications.length === 0 ? (
+                <Text style={styles.muted}>Chưa có thông báo.</Text>
+              ) : (
+                notifications.slice(0, 6).map((n) => (
+                  <View
+                    key={n.id}
+                    style={[styles.notifItem, !n.readAt && styles.notifUnread]}
+                  >
+                    <Text style={styles.notifItemTitle}>{n.title}</Text>
+                    <Text style={styles.notifItemBody}>{n.body}</Text>
+                  </View>
+                ))
+              )}
+            </View>
           </View>
         ) : (
           <View style={styles.form}>
@@ -119,7 +165,8 @@ export default function AccountScreen() {
             </Pressable>
           </View>
         )}
-      </View>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -186,4 +233,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loginText: { color: '#ffffff', fontSize: 14, fontWeight: '600' },
+  notifBox: { marginTop: 18, borderTopWidth: 1, borderTopColor: '#e2e8f0', paddingTop: 14, gap: 8 },
+  notifHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  notifTitle: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
+  readAll: { fontSize: 12, fontWeight: '600', color: '#4f46e5' },
+  notifItem: { padding: 10, borderRadius: 8, backgroundColor: '#f8fafc' },
+  notifUnread: { backgroundColor: '#eef2ff' },
+  notifItemTitle: { fontSize: 13, fontWeight: '600', color: '#0f172a' },
+  notifItemBody: { fontSize: 12, color: '#475569', marginTop: 2 },
 });

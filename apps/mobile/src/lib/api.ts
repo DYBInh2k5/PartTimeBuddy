@@ -48,7 +48,37 @@ export async function getRefreshToken() {
   return getItem(REFRESH_KEY);
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+let refreshPromise: Promise<string | null> | null = null;
+
+async function tryRefreshAccessToken(): Promise<string | null> {
+  const refreshToken = await getRefreshToken();
+  if (!refreshToken) return null;
+
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          await clearTokens();
+          return null;
+        }
+        const data = (await res.json()) as { accessToken: string; refreshToken: string };
+        await setTokens(data.accessToken, data.refreshToken);
+        return data.accessToken;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
+}
+
+export async function apiFetch<T>(path: string, init?: RequestInit, retry = true): Promise<T> {
   const token = await getAccessToken();
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -58,6 +88,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
       ...init?.headers,
     },
   });
+
+  if (res.status === 401 && retry && !path.startsWith('/auth/')) {
+    const newToken = await tryRefreshAccessToken();
+    if (newToken) {
+      return apiFetch<T>(path, init, false);
+    }
+  }
 
   const data = await res.json();
   if (!res.ok) {

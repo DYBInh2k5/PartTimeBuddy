@@ -9,6 +9,7 @@ interface MeResponse {
   user: {
     fullName: string;
     phone?: string | null;
+    avatarUrl?: string | null;
     city?: string | null;
     district?: string | null;
     role: string;
@@ -16,6 +17,7 @@ interface MeResponse {
       university?: string | null;
       major?: string | null;
       skills: string[];
+      cvUrl?: string | null;
       bio?: string | null;
       availabilities: Array<{ dayOfWeek: number; startTime: string; endTime: string }>;
     } | null;
@@ -36,6 +38,7 @@ export default function ProfilePage() {
   const [university, setUniversity] = useState('');
   const [major, setMajor] = useState('');
   const [skillsText, setSkillsText] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
   const [cvUrl, setCvUrl] = useState('');
   const [bio, setBio] = useState('');
   const [availDays, setAvailDays] = useState<number[]>([2, 4, 6]);
@@ -50,11 +53,13 @@ export default function ProfilePage() {
         const u = d.user;
         setFullName(u.fullName);
         setPhone(u.phone ?? '');
+        setAvatarUrl(u.avatarUrl ?? '');
         setCity(u.city ?? 'Hồ Chí Minh');
         if (u.studentProfile) {
           setUniversity(u.studentProfile.university ?? '');
           setMajor(u.studentProfile.major ?? '');
           setSkillsText(u.studentProfile.skills.join(', '));
+          setCvUrl(u.studentProfile.cvUrl ?? '');
           setBio(u.studentProfile.bio ?? '');
           if (u.studentProfile.availabilities.length > 0) {
             setAvailDays(u.studentProfile.availabilities.map((a) => a.dayOfWeek));
@@ -70,6 +75,23 @@ export default function ProfilePage() {
 
   const toggleDay = (d: number) => {
     setAvailDays((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
+  };
+
+  const handleAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = String(reader.result ?? '');
+      if (!dataUrl) return;
+      await apiFetch('/users/avatar', {
+        method: 'POST',
+        body: JSON.stringify({ url: dataUrl }),
+      });
+      setAvatarUrl(dataUrl);
+      setSavedMsg('Đã cập nhật ảnh đại diện!');
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -136,6 +158,25 @@ export default function ProfilePage() {
         )}
 
         <form onSubmit={handleSave} className="mt-6 space-y-4">
+          <div className="flex items-center gap-4 rounded-xl bg-slate-50 p-3.5 ring-1 ring-slate-200/70">
+            <img
+              src={avatarUrl || '/logo.png'}
+              alt="Avatar"
+              className="h-14 w-14 rounded-full object-cover ring-2 ring-white"
+            />
+            <div className="flex-1">
+              <label className="block text-xs font-semibold text-slate-700">
+                Ảnh đại diện (PNG/JPG)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleAvatarFile}
+                className="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-1.5 file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+              />
+            </div>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="block text-sm font-medium text-slate-700">Họ và tên</label>
