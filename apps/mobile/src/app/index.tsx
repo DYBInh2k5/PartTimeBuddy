@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { JOB_CATEGORIES, type JobCategory } from '@ptb/shared';
+import { JOB_CATEGORIES, JOB_CATEGORY_LABELS, type JobCategory } from '@ptb/shared';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/contexts/auth-context';
 
@@ -13,9 +21,11 @@ interface JobItem {
   district?: string | null;
   salaryType: string;
   salaryAmount: number;
+  matchScore?: number;
+  matchReasons?: string[];
   employer?: {
     fullName: string;
-    employerProfile?: { companyName?: string | null } | null;
+    employerProfile?: { companyName?: string | null; verified?: boolean } | null;
   };
 }
 
@@ -23,36 +33,45 @@ export default function JobsFeedScreen() {
   const { user } = useAuth();
   const [jobs, setJobs] = useState<JobItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<JobCategory | null>(null);
+  const [mode, setMode] = useState<'all' | 'recommended'>('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [applyingId, setApplyingId] = useState<string | null>(null);
 
-  const loadJobs = useCallback(async (category: JobCategory | null) => {
-    setError(null);
-    try {
-      const query = category ? `?category=${encodeURIComponent(category)}` : '';
-      const data = await apiFetch<{ jobs: JobItem[] }>(`/jobs${query}`);
-      setJobs(data.jobs);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được việc làm');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  const loadJobs = useCallback(
+    async (category: JobCategory | null, currentMode: 'all' | 'recommended') => {
+      setNotice(null);
+      try {
+        if (currentMode === 'recommended' && user?.role === 'student') {
+          const data = await apiFetch<{ jobs: JobItem[] }>('/jobs/recommended');
+          setJobs(data.jobs);
+        } else {
+          const query = category ? `?category=${encodeURIComponent(category)}` : '';
+          const data = await apiFetch<{ jobs: JobItem[] }>(`/jobs${query}`);
+          setJobs(data.jobs);
+        }
+      } catch (err) {
+        setNotice(err instanceof Error ? err.message : 'Không tải được việc làm');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [user]
+  );
 
   useEffect(() => {
-    loadJobs(selectedCategory);
-  }, [loadJobs, selectedCategory]);
+    loadJobs(selectedCategory, mode);
+  }, [loadJobs, selectedCategory, mode]);
 
   const handleApply = async (jobId: string) => {
     setApplyingId(jobId);
     try {
       await apiFetch(`/jobs/${jobId}/apply`, { method: 'POST', body: JSON.stringify({}) });
-      setError('Ứng tuyển thành công!');
+      setNotice('Ứng tuyển thành công!');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Ứng tuyển thất bại');
+      setNotice(err instanceof Error ? err.message : 'Ứng tuyển thất bại');
     } finally {
       setApplyingId(null);
     }
@@ -61,40 +80,62 @@ export default function JobsFeedScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Part-Time Buddy</Text>
-        <Text style={styles.subtitle}>Việc làm bán thời gian cho sinh viên</Text>
-      </View>
-
-      <FlatList
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.filterList}
-        contentContainerStyle={styles.filterContent}
-        data={[null, ...JOB_CATEGORIES]}
-        keyExtractor={(item) => item ?? 'all'}
-        renderItem={({ item }) => {
-          const active = selectedCategory === item;
-          return (
+        <View>
+          <Text style={styles.title}>Part-Time Buddy</Text>
+          <Text style={styles.subtitle}>Việc làm bán thời gian thông minh</Text>
+        </View>
+        {user?.role === 'student' && (
+          <View style={styles.modeSwitch}>
             <Pressable
-              onPress={() => setSelectedCategory(item)}
-              style={[styles.chip, active && styles.chipActive]}
+              onPress={() => setMode('all')}
+              style={[styles.modeBtn, mode === 'all' && styles.modeBtnActive]}
             >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                {item ?? 'Tất cả'}
+              <Text style={[styles.modeText, mode === 'all' && styles.modeTextActive]}>Tất cả</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setMode('recommended')}
+              style={[styles.modeBtn, mode === 'recommended' && styles.modeBtnActive]}
+            >
+              <Text style={[styles.modeText, mode === 'recommended' && styles.modeTextActive]}>
+                Gợi ý
               </Text>
             </Pressable>
-          );
-        }}
-      />
+          </View>
+        )}
+      </View>
 
-      {error && (
+      {mode === 'all' && (
+        <FlatList
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterList}
+          contentContainerStyle={styles.filterContent}
+          data={[null, ...JOB_CATEGORIES]}
+          keyExtractor={(item) => item ?? 'all'}
+          renderItem={({ item }) => {
+            const active = selectedCategory === item;
+            return (
+              <Pressable
+                onPress={() => setSelectedCategory(item)}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                  {item ? JOB_CATEGORY_LABELS[item] : 'Tất cả'}
+                </Text>
+              </Pressable>
+            );
+          }}
+        />
+      )}
+
+      {notice && (
         <View style={styles.banner}>
-          <Text style={styles.bannerText}>{error}</Text>
+          <Text style={styles.bannerText}>{notice}</Text>
         </View>
       )}
 
       {loading ? (
-        <ActivityIndicator size="large" style={styles.loader} />
+        <ActivityIndicator size="large" color="#4f46e5" style={styles.loader} />
       ) : (
         <FlatList
           data={jobs}
@@ -105,20 +146,32 @@ export default function JobsFeedScreen() {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadJobs(selectedCategory);
+                loadJobs(selectedCategory, mode);
               }}
             />
           }
           ListEmptyComponent={<Text style={styles.empty}>Chưa có tin tuyển dụng nào.</Text>}
           renderItem={({ item }) => (
             <View style={styles.card}>
-              <View style={styles.cardHeader}>
-                <Text style={styles.cardTitle}>{item.title}</Text>
-                <Text style={styles.badge}>{item.category}</Text>
+              <View style={styles.badgeRow}>
+                <Text style={styles.badge}>
+                  {JOB_CATEGORY_LABELS[item.category] ?? item.category}
+                </Text>
+                {item.matchScore !== undefined && (
+                  <Text style={styles.matchBadge}>{item.matchScore}% Match</Text>
+                )}
               </View>
+
+              <Text style={styles.cardTitle}>{item.title}</Text>
               <Text style={styles.company}>
                 {item.employer?.employerProfile?.companyName ?? item.employer?.fullName}
+                {item.employer?.employerProfile?.verified ? ' • Verified' : ''}
               </Text>
+
+              {item.matchReasons && item.matchReasons.length > 0 && (
+                <Text style={styles.reasons}>{item.matchReasons.join(' • ')}</Text>
+              )}
+
               <View style={styles.cardFooter}>
                 <Text style={styles.location}>
                   {item.district ? `${item.district}, ` : ''}
@@ -128,6 +181,7 @@ export default function JobsFeedScreen() {
                   {item.salaryAmount.toLocaleString('vi-VN')} đ / {item.salaryType}
                 </Text>
               </View>
+
               {user?.role === 'student' && (
                 <Pressable
                   onPress={() => handleApply(item.id)}
@@ -149,9 +203,26 @@ export default function JobsFeedScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f8fafc' },
-  header: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+  header: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   title: { fontSize: 22, fontWeight: '700', color: '#0f172a' },
-  subtitle: { fontSize: 13, color: '#64748b', marginTop: 2 },
+  subtitle: { fontSize: 12, color: '#64748b', marginTop: 2 },
+  modeSwitch: {
+    flexDirection: 'row',
+    backgroundColor: '#e2e8f0',
+    borderRadius: 10,
+    padding: 3,
+  },
+  modeBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+  modeBtnActive: { backgroundColor: '#4f46e5' },
+  modeText: { fontSize: 12, fontWeight: '600', color: '#475569' },
+  modeTextActive: { color: '#ffffff' },
   filterList: { maxHeight: 44 },
   filterContent: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
   chip: {
@@ -160,7 +231,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: '#e2e8f0',
   },
-  chipActive: { backgroundColor: '#2563eb' },
+  chipActive: { backgroundColor: '#4f46e5' },
   chipText: { fontSize: 12, fontWeight: '600', color: '#334155' },
   chipTextActive: { color: '#ffffff' },
   banner: {
@@ -168,44 +239,56 @@ const styles = StyleSheet.create({
     marginTop: 8,
     padding: 10,
     borderRadius: 8,
-    backgroundColor: '#fef3c7',
+    backgroundColor: '#eef2ff',
   },
-  bannerText: { fontSize: 12, color: '#92400e' },
+  bannerText: { fontSize: 12, color: '#3730a3', fontWeight: '600' },
   loader: { marginTop: 40 },
   listContent: { padding: 16, gap: 12 },
   empty: { textAlign: 'center', color: '#64748b', marginTop: 32 },
   card: {
     backgroundColor: '#ffffff',
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: 14,
+    padding: 16,
     borderWidth: 1,
     borderColor: '#e2e8f0',
   },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  cardTitle: { fontSize: 16, fontWeight: '600', color: '#0f172a', flex: 1 },
+  badgeRow: { flexDirection: 'row', gap: 6, marginBottom: 6 },
   badge: {
     fontSize: 11,
-    color: '#1d4ed8',
-    backgroundColor: '#eff6ff',
+    fontWeight: '600',
+    color: '#4338ca',
+    backgroundColor: '#eef2ff',
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: 6,
     overflow: 'hidden',
   },
-  company: { fontSize: 13, color: '#475569', marginTop: 4 },
+  matchBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#047857',
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a' },
+  company: { fontSize: 13, color: '#475569', marginTop: 3 },
+  reasons: { fontSize: 12, color: '#059669', marginTop: 6 },
   cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 10,
+    marginTop: 12,
     alignItems: 'center',
   },
   location: { fontSize: 12, color: '#64748b' },
-  salary: { fontSize: 13, fontWeight: '700', color: '#047857' },
+  salary: { fontSize: 13, fontWeight: '700', color: '#059669' },
   applyBtn: {
-    marginTop: 10,
-    backgroundColor: '#2563eb',
-    borderRadius: 8,
-    paddingVertical: 8,
+    marginTop: 12,
+    backgroundColor: '#4f46e5',
+    borderRadius: 10,
+    paddingVertical: 9,
     alignItems: 'center',
   },
   applyBtnText: { color: '#ffffff', fontSize: 13, fontWeight: '600' },

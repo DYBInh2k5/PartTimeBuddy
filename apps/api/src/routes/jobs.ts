@@ -7,6 +7,7 @@ import {
   UpdateApplicationStatusSchema,
   UpdateJobSchema,
   calculateDistanceKm,
+  computeJobMatchScore,
 } from '@ptb/shared';
 import { requireRole } from '../plugins/auth.js';
 import { fromPrismaCategory, toPrismaCategory } from '../utils/categoryMap.js';
@@ -28,6 +29,7 @@ export async function jobRoutes(app: FastifyInstance) {
     const where: Prisma.JobWhereInput = {
       status: query.status,
       ...(query.category ? { category: toPrismaCategory(query.category) } : {}),
+      ...(query.workScheduleType ? { workScheduleType: query.workScheduleType } : {}),
       ...(query.city ? { city: { contains: query.city, mode: 'insensitive' } } : {}),
       ...(query.salaryMin !== undefined || query.salaryMax !== undefined
         ? {
@@ -60,16 +62,16 @@ export async function jobRoutes(app: FastifyInstance) {
             },
           },
         },
+        shifts: true,
         _count: { select: { applications: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
 
     const page = query.page ?? 1;
-    const limit = query.limit ?? 10;
+    const limit = query.limit ?? 12;
     const radiusKm = query.radiusKm ?? 10;
 
-    // Optional geospatial radius filter
     const filteredJobs =
       query.lat !== undefined && query.lng !== undefined
         ? rawJobs.filter(
@@ -95,6 +97,67 @@ export async function jobRoutes(app: FastifyInstance) {
     });
   });
 
+  // Smart recommended jobs for logged-in student
+  app.get('/recommended', { preHandler: requireRole('student') }, async (request, reply) => {
+    const student = await prisma.user.findUnique({
+      where: { id: request.authUser!.userId },
+      include: {
+        studentProfile: { include: { availabilities: true } },
+      },
+    });
+
+    if (!student) {
+      return reply.status(404).send({ error: 'Không tìm thấy sinh viên' });
+    }
+
+    const activeJobs = await prisma.job.findMany({
+      where: { status: 'active' },
+      include: {
+        employer: {
+          select: {
+            id: true,
+            fullName: true,
+            avatarUrl: true,
+            employerProfile: { select: { companyName: true, verified: true } },
+          },
+        },
+        shifts: true,
+        _count: { select: { applications: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+
+    const ranked = activeJobs
+      .map((job) => {
+        const match = computeJobMatchScore(
+          {
+            skills: student.studentProfile?.skills ?? [],
+            latitude: student.latitude,
+            longitude: student.longitude,
+            availabilities: student.studentProfile?.availabilities ?? [],
+          },
+          {
+            requiredSkills: job.requiredSkills,
+            latitude: job.latitude,
+            longitude: job.longitude,
+            shifts: job.shifts,
+            employerVerified: job.employer.employerProfile?.verified ?? false,
+          }
+        );
+
+        return {
+          ...serializeJob(job),
+          matchScore: match.score,
+          matchReasons: match.reasons,
+          distanceKm: match.distanceKm,
+        };
+      })
+      .sort((a, b) => b.matchScore - a.matchScore);
+
+    return reply.send({ jobs: ranked });
+  });
+
   // Get job detail
   app.get('/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
@@ -110,6 +173,7 @@ export async function jobRoutes(app: FastifyInstance) {
             employerProfile: true,
           },
         },
+        shifts: true,
         _count: { select: { applications: true } },
       },
     });
@@ -131,6 +195,8 @@ export async function jobRoutes(app: FastifyInstance) {
     const body = parseOrReply(CreateJobSchema, request.body, reply);
     if (!body) return;
 
+    const shifts = body.shifts ?? [];
+
     const job = await prisma.job.create({
       data: {
         employerId: request.authUser!.userId,
@@ -150,6 +216,18 @@ export async function jobRoutes(app: FastifyInstance) {
         benefits: body.benefits,
         maxApplicants: body.maxApplicants,
         applicationDeadline: body.applicationDeadline ? new Date(body.applicationDeadline) : undefined,
+        ...(shifts.length > 0
+          ? {
+              shifts: {
+                create: shifts.map((s) => ({
+                  dayOfWeek: s.dayOfWeek,
+                  startTime: s.startTime,
+                  endTime: s.endTime,
+                  slotsNeeded: s.slotsNeeded,
+                })),
+              },
+            }
+          : {}),
       },
       include: {
         employer: {
@@ -159,6 +237,7 @@ export async function jobRoutes(app: FastifyInstance) {
             employerProfile: { select: { companyName: true, verified: true } },
           },
         },
+        shifts: true,
       },
     });
 
@@ -224,13 +303,49 @@ export async function jobRoutes(app: FastifyInstance) {
     return reply.send({ message: 'Đã xóa việc làm' });
   });
 
+  // Save / Unsave job (student)
+  app.post('/:id/save', { preHandler: requireRole('student') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = await prisma.job.findUnique({ where: { id } });
+    if (!job) return reply.status(404).send({ error: 'Không tìm thấy việc làm' });
+
+    await prisma.savedJob.upsert({
+      where: { userId_jobId: { userId: request.authUser!.userId, jobId: id } },
+      create: { userId: request.authUser!.userId, jobId: id },
+      update: {},
+    });
+
+    return reply.send({ message: 'Đã lưu việc làm', saved: true });
+  });
+
+  app.delete('/:id/save', { preHandler: requireRole('student') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await prisma.savedJob.deleteMany({
+      where: { userId: request.authUser!.userId, jobId: id },
+    });
+    return reply.send({ message: 'Đã bỏ lưu việc làm', saved: false });
+  });
+
   // Apply to job (student only)
   app.post('/:id/apply', { preHandler: requireRole('student') }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = parseOrReply(ApplyJobSchema, request.body ?? {}, reply);
     if (!body) return;
 
-    const job = await prisma.job.findUnique({ where: { id } });
+    const [job, student] = await Promise.all([
+      prisma.job.findUnique({
+        where: { id },
+        include: {
+          shifts: true,
+          employer: { select: { employerProfile: { select: { verified: true } } } },
+        },
+      }),
+      prisma.user.findUnique({
+        where: { id: request.authUser!.userId },
+        include: { studentProfile: { include: { availabilities: true } } },
+      }),
+    ]);
+
     if (!job || job.status !== 'active') {
       return reply.status(404).send({ error: 'Việc làm không tồn tại hoặc đã đóng' });
     }
@@ -244,12 +359,29 @@ export async function jobRoutes(app: FastifyInstance) {
       return reply.status(409).send({ error: 'Bạn đã ứng tuyển việc làm này rồi' });
     }
 
+    const match = computeJobMatchScore(
+      {
+        skills: student?.studentProfile?.skills ?? [],
+        latitude: student?.latitude,
+        longitude: student?.longitude,
+        availabilities: student?.studentProfile?.availabilities ?? [],
+      },
+      {
+        requiredSkills: job.requiredSkills,
+        latitude: job.latitude,
+        longitude: job.longitude,
+        shifts: job.shifts,
+        employerVerified: job.employer.employerProfile?.verified ?? false,
+      }
+    );
+
     const application = await prisma.$transaction(async (tx) => {
       const created = await tx.application.create({
         data: {
           jobId: id,
           studentId: request.authUser!.userId,
           coverMessage: body.coverMessage,
+          matchScore: match.score,
         },
       });
 
@@ -258,7 +390,7 @@ export async function jobRoutes(app: FastifyInstance) {
           recipientId: job.employerId,
           type: 'new_applicant',
           title: 'Có ứng viên mới!',
-          body: `Một sinh viên vừa ứng tuyển vào "${job.title}".`,
+          body: `${student?.fullName ?? 'Một sinh viên'} vừa ứng tuyển "${job.title}" (${match.score}% phù hợp).`,
           payload: { jobId: job.id, applicationId: created.id },
         },
       });
@@ -267,6 +399,25 @@ export async function jobRoutes(app: FastifyInstance) {
     });
 
     return reply.status(201).send({ message: 'Ứng tuyển thành công', application });
+  });
+
+  // Withdraw application (student only)
+  app.patch('/:id/withdraw', { preHandler: requireRole('student') }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const updated = await prisma.application.updateMany({
+      where: {
+        jobId: id,
+        studentId: request.authUser!.userId,
+        status: { in: ['pending', 'shortlisted', 'interview'] },
+      },
+      data: { status: 'withdrawn', reviewedAt: new Date() },
+    });
+
+    if (updated.count === 0) {
+      return reply.status(404).send({ error: 'Không thể rút đơn ứng tuyển này' });
+    }
+
+    return reply.send({ message: 'Đã rút đơn ứng tuyển' });
   });
 
   // List applications for a job (owner employer only)
@@ -295,7 +446,7 @@ export async function jobRoutes(app: FastifyInstance) {
           },
         },
       },
-      orderBy: { appliedAt: 'desc' },
+      orderBy: [{ matchScore: 'desc' }, { appliedAt: 'desc' }],
     });
 
     return reply.send({ applications });
@@ -336,7 +487,7 @@ export async function jobRoutes(app: FastifyInstance) {
             recipientId: application.studentId,
             type: 'application_update',
             title: 'Cập nhật đơn ứng tuyển',
-            body: `Đơn ứng tuyển cho "${job.title}" đã chuyển sang trạng thái: ${body.status}.`,
+            body: `Đơn ứng tuyển "${job.title}" đã chuyển sang trạng thái: ${body.status}.`,
             payload: { jobId: job.id, applicationId: res.id, status: body.status },
           },
         });

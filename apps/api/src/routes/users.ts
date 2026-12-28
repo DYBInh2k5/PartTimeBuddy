@@ -2,9 +2,93 @@ import type { FastifyInstance } from 'fastify';
 import { prisma } from '@ptb/db';
 import { CreateReviewSchema, UpdateProfileSchema } from '@ptb/shared';
 import { authenticate, requireRole } from '../plugins/auth.js';
+import { fromPrismaCategory } from '../utils/categoryMap.js';
 import { parseOrReply } from '../utils/validation.js';
 
 export async function userRoutes(app: FastifyInstance) {
+  app.get('/dashboard', { preHandler: authenticate }, async (request, reply) => {
+    const userId = request.authUser!.userId;
+    const role = request.authUser!.role;
+
+    if (role === 'student') {
+      const [applicationsCount, acceptedCount, savedCount, unreadNotifications, profile] =
+        await Promise.all([
+          prisma.application.count({ where: { studentId: userId } }),
+          prisma.application.count({ where: { studentId: userId, status: 'accepted' } }),
+          prisma.savedJob.count({ where: { userId } }),
+          prisma.notification.count({ where: { recipientId: userId, readAt: null } }),
+          prisma.studentProfile.findUnique({ where: { userId } }),
+        ]);
+
+      return reply.send({
+        role,
+        stats: {
+          applicationsCount,
+          acceptedCount,
+          savedCount,
+          unreadNotifications,
+          points: profile?.points ?? 0,
+          level: profile?.level ?? 1,
+        },
+      });
+    }
+
+    if (role === 'employer') {
+      const [jobsCount, activeJobsCount, totalApplicants, pendingApplicants, employerProfile] =
+        await Promise.all([
+          prisma.job.count({ where: { employerId: userId } }),
+          prisma.job.count({ where: { employerId: userId, status: 'active' } }),
+          prisma.application.count({ where: { job: { employerId: userId } } }),
+          prisma.application.count({
+            where: { job: { employerId: userId }, status: 'pending' },
+          }),
+          prisma.employerProfile.findUnique({ where: { userId } }),
+        ]);
+
+      return reply.send({
+        role,
+        stats: {
+          jobsCount,
+          activeJobsCount,
+          totalApplicants,
+          pendingApplicants,
+          verified: employerProfile?.verified ?? false,
+        },
+      });
+    }
+
+    return reply.send({ role, stats: {} });
+  });
+
+  app.get('/saved-jobs', { preHandler: requireRole('student') }, async (request, reply) => {
+    const saved = await prisma.savedJob.findMany({
+      where: { userId: request.authUser!.userId },
+      include: {
+        job: {
+          include: {
+            employer: {
+              select: {
+                id: true,
+                fullName: true,
+                employerProfile: { select: { companyName: true, verified: true } },
+              },
+            },
+            shifts: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return reply.send({
+      jobs: saved.map((s) => ({
+        ...s.job,
+        category: fromPrismaCategory(s.job.category),
+        savedAt: s.createdAt,
+      })),
+    });
+  });
+
   app.put('/profile', { preHandler: authenticate }, async (request, reply) => {
     const body = parseOrReply(UpdateProfileSchema, request.body, reply);
     if (!body) return;
@@ -126,7 +210,7 @@ export async function userRoutes(app: FastifyInstance) {
               select: {
                 id: true,
                 fullName: true,
-                employerProfile: { select: { companyName: true } },
+                employerProfile: { select: { companyName: true, verified: true } },
               },
             },
           },
@@ -154,7 +238,7 @@ export async function userRoutes(app: FastifyInstance) {
           },
         },
       },
-      orderBy: { appliedAt: 'desc' },
+      orderBy: [{ matchScore: 'desc' }, { appliedAt: 'desc' }],
     });
 
     return reply.send({ applicants: applications });

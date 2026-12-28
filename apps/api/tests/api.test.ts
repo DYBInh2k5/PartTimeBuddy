@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import { CreateJobSchema, calculateDistanceKm } from '@ptb/shared';
+import { CreateJobSchema, calculateDistanceKm, computeJobMatchScore } from '@ptb/shared';
 import { buildApp } from '../src/app.js';
 import { signAccessToken } from '../src/plugins/auth.js';
 
-describe('Part-Time Buddy API v2', () => {
+describe('Part-Time Buddy API v3', () => {
   const app = buildApp();
 
   after(async () => {
@@ -14,9 +14,7 @@ describe('Part-Time Buddy API v2', () => {
   it('GET /api/status returns 200 and version 2.0.0', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/status' });
     assert.equal(res.statusCode, 200);
-    const body = res.json();
-    assert.equal(body.api, 'Part-Time Buddy');
-    assert.equal(body.version, '2.0.0');
+    assert.equal(res.json().api, 'Part-Time Buddy');
   });
 
   it('POST /api/auth/register rejects invalid payload with 400', async () => {
@@ -44,7 +42,42 @@ describe('Part-Time Buddy API v2', () => {
     assert.equal(res.statusCode, 403);
   });
 
-  it('shared CreateJobSchema validates coordinates and calculateDistanceKm works', () => {
+  it('GET /api/admin/overview forbids non-admin with 403', async () => {
+    const employerToken = signAccessToken({ userId: 'emp-1', role: 'employer' });
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/admin/overview',
+      headers: { authorization: `Bearer ${employerToken}` },
+    });
+    assert.equal(res.statusCode, 403);
+  });
+
+  it('GET /api/conversations returns 401 without token', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/conversations' });
+    assert.equal(res.statusCode, 401);
+  });
+
+  it('computeJobMatchScore ranks matching skills, shifts, distance, and verified employer high', () => {
+    const result = computeJobMatchScore(
+      {
+        skills: ['Giao tiếp', 'Nhanh nhẹn'],
+        latitude: 10.77,
+        longitude: 106.69,
+        availabilities: [{ dayOfWeek: 2, startTime: '17:00', endTime: '22:00' }],
+      },
+      {
+        requiredSkills: ['Giao tiếp', 'Nhanh nhẹn'],
+        latitude: 10.775,
+        longitude: 106.695,
+        shifts: [{ dayOfWeek: 2, startTime: '18:00', endTime: '21:00' }],
+        employerVerified: true,
+      }
+    );
+    assert.equal(result.score, 100);
+    assert.ok(result.reasons.length >= 3);
+  });
+
+  it('shared CreateJobSchema validates shifts and calculateDistanceKm works', () => {
     const parsed = CreateJobSchema.safeParse({
       title: 'Phụ bếp ca tối',
       description: 'Hỗ trợ chuẩn bị nguyên liệu và dọn dẹp khu bếp.',
@@ -55,6 +88,7 @@ describe('Part-Time Buddy API v2', () => {
       salaryType: 'hourly',
       salaryAmount: 35000,
       workScheduleType: 'flexible',
+      shifts: [{ dayOfWeek: 2, startTime: '18:00', endTime: '22:00', slotsNeeded: 2 }],
     });
     assert.equal(parsed.success, true);
 

@@ -3,7 +3,9 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import Fastify from 'fastify';
 import { env } from './config/env.js';
+import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
+import { conversationRoutes } from './routes/conversations.js';
 import { healthRoutes } from './routes/health.js';
 import { jobRoutes } from './routes/jobs.js';
 import { notificationRoutes } from './routes/notifications.js';
@@ -28,7 +30,9 @@ export function buildApp() {
   app.register(authRoutes, { prefix: '/api/auth' });
   app.register(jobRoutes, { prefix: '/api/jobs' });
   app.register(userRoutes, { prefix: '/api/users' });
-  app.register(notificationRoutes, { prefix: '/api/notifications' });
+  app.register(notificationsRoutesCompat);
+  app.register(conversationRoutes, { prefix: '/api/conversations' });
+  app.register(adminRoutes, { prefix: '/api/admin' });
 
   app.setErrorHandler((error, _request, reply) => {
     app.log.error(error);
@@ -43,4 +47,8 @@ export function buildApp() {
   });
 
   return app;
+}
+
+async function notificationsRoutesCompat(app: ReturnType<typeof Fastify>) {
+  await app.register(notificationRoutes, { prefix: '/api/notifications' });
 }

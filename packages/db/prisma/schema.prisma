@@ -50,6 +50,7 @@ enum JobStatus {
 enum ApplicationStatus {
   pending
   shortlisted
+  interview
   accepted
   rejected
   withdrawn
@@ -59,6 +60,7 @@ enum NotificationType {
   job_match
   application_update
   new_applicant
+  new_message
   system
 }
 
@@ -83,14 +85,18 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  studentProfile  StudentProfile?
-  employerProfile EmployerProfile?
-  refreshTokens   RefreshToken[]
-  postedJobs      Job[]            @relation("EmployerJobs")
-  applications    Application[]    @relation("StudentApplications")
-  reviewsGiven    Review[]         @relation("ReviewsGiven")
-  reviewsReceived Review[]         @relation("ReviewsReceived")
-  notifications   Notification[]
+  studentProfile        StudentProfile?
+  employerProfile       EmployerProfile?
+  refreshTokens         RefreshToken[]
+  postedJobs            Job[]            @relation("EmployerJobs")
+  applications          Application[]    @relation("StudentApplications")
+  savedJobs             SavedJob[]
+  studentConversations  Conversation[]   @relation("StudentConversations")
+  employerConversations Conversation[]   @relation("EmployerConversations")
+  sentMessages          Message[]        @relation("SentMessages")
+  reviewsGiven          Review[]         @relation("ReviewsGiven")
+  reviewsReceived       Review[]         @relation("ReviewsReceived")
+  notifications         Notification[]
 
   @@index([role])
   @@index([city])
@@ -174,13 +180,40 @@ model Job {
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
-  applications Application[]
-  reviews      Review[]
+  shifts        JobShift[]
+  applications  Application[]
+  savedBy       SavedJob[]
+  conversations Conversation[]
+  reviews       Review[]
 
   @@index([status, category])
   @@index([city])
   @@index([employerId])
   @@index([latitude, longitude])
+}
+
+model JobShift {
+  id          String @id @default(cuid())
+  jobId       String
+  job         Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  dayOfWeek   Int
+  startTime   String
+  endTime     String
+  slotsNeeded Int    @default(1)
+
+  @@index([jobId, dayOfWeek])
+}
+
+model SavedJob {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, jobId])
+  @@index([userId])
 }
 
 model Application {
@@ -191,12 +224,44 @@ model Application {
   student      User              @relation("StudentApplications", fields: [studentId], references: [id], onDelete: Cascade)
   status       ApplicationStatus @default(pending)
   coverMessage String?
+  matchScore   Int               @default(0)
   appliedAt    DateTime          @default(now())
   reviewedAt   DateTime?
 
   @@unique([jobId, studentId])
   @@index([studentId, status])
   @@index([jobId, status])
+}
+
+model Conversation {
+  id         String   @id @default(cuid())
+  jobId      String
+  job        Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  studentId  String
+  student    User     @relation("StudentConversations", fields: [studentId], references: [id], onDelete: Cascade)
+  employerId String
+  employer   User     @relation("EmployerConversations", fields: [employerId], references: [id], onDelete: Cascade)
+  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now())
+
+  messages Message[]
+
+  @@unique([jobId, studentId, employerId])
+  @@index([studentId, updatedAt])
+  @@index([employerId, updatedAt])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  content        String
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
 }
 
 model Review {

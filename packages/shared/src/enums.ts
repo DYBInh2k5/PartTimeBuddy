@@ -15,6 +15,16 @@ export const JOB_CATEGORIES = [
 ] as const;
 export type JobCategory = (typeof JOB_CATEGORIES)[number];
 
+export const JOB_CATEGORY_LABELS: Record<JobCategory, string> = {
+  'food-service': 'F&B / Nhà hàng',
+  retail: 'Bán lẻ / Cửa hàng',
+  tutoring: 'Gia sư / Giảng dạy',
+  delivery: 'Giao hàng',
+  'office-work': 'Văn phòng / Admin',
+  'event-staff': 'Sự kiện / PG-PB',
+  other: 'Khác',
+};
+
 export const SALARY_TYPES = ['hourly', 'daily', 'fixed'] as const;
 export type SalaryType = (typeof SALARY_TYPES)[number];
 
@@ -27,6 +37,7 @@ export type JobStatus = (typeof JOB_STATUSES)[number];
 export const APPLICATION_STATUSES = [
   'pending',
   'shortlisted',
+  'interview',
   'accepted',
   'rejected',
   'withdrawn',
@@ -37,6 +48,9 @@ export const NOTIFICATION_TYPES = [
   'job_match',
   'application_update',
   'new_applicant',
+  'new_message',
   'system',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+export const DAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;

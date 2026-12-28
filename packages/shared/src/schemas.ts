@@ -32,9 +32,13 @@ export const RefreshTokenSchema = z.object({
 });
 
 export const AvailabilitySlotSchema = z.object({
-  dayOfWeek: z.number().int().min(0).max(6), // 0 = Sunday .. 6 = Saturday
+  dayOfWeek: z.number().int().min(0).max(6),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Định dạng HH:mm'),
   endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Định dạng HH:mm'),
+});
+
+export const JobShiftSchema = AvailabilitySlotSchema.extend({
+  slotsNeeded: z.number().int().min(1).max(100).default(1),
 });
 
 export const UpdateProfileSchema = z.object({
@@ -80,6 +84,7 @@ export const CreateJobSchema = z.object({
   totalHoursPerWeek: z.number().int().min(1).max(60).optional(),
   requiredSkills: z.array(z.string().trim().min(1)).max(20).default([]),
   benefits: z.array(z.string().trim().min(1)).max(20).default([]),
+  shifts: z.array(JobShiftSchema).max(21).default([]),
   maxApplicants: z.number().int().min(1).max(500).default(10),
   applicationDeadline: z.string().datetime().optional(),
 });
@@ -90,11 +95,12 @@ export const UpdateJobSchema = CreateJobSchema.partial().extend({
 
 export const JobFilterSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(10),
+  limit: z.coerce.number().int().min(1).max(50).default(12),
   category: z.enum(JOB_CATEGORIES).optional(),
   city: z.string().optional(),
   salaryMin: z.coerce.number().nonnegative().optional(),
   salaryMax: z.coerce.number().nonnegative().optional(),
+  workScheduleType: z.enum(WORK_SCHEDULE_TYPES).optional(),
   lat: z.coerce.number().min(-90).max(90).optional(),
   lng: z.coerce.number().min(-180).max(180).optional(),
   radiusKm: z.coerce.number().positive().max(100).default(10),
@@ -116,6 +122,24 @@ export const CreateReviewSchema = z.object({
   comment: z.string().max(1000).optional(),
 });
 
+export const CreateConversationSchema = z.object({
+  jobId: z.string().min(1),
+  recipientId: z.string().min(1).optional(),
+  initialMessage: z.string().min(1).max(2000).optional(),
+});
+
+export const SendMessageSchema = z.object({
+  content: z.string().min(1, 'Tin nhắn không được rỗng').max(2000).trim(),
+});
+
+export const AdminVerifyEmployerSchema = z.object({
+  verified: z.boolean(),
+});
+
+export const AdminToggleUserStatusSchema = z.object({
+  isActive: z.boolean(),
+});
+
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 export type LoginInput = z.infer<typeof LoginSchema>;
 export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
@@ -125,4 +149,6 @@ export type JobFilterInput = z.infer<typeof JobFilterSchema>;
 export type ApplyJobInput = z.infer<typeof ApplyJobSchema>;
 export type UpdateApplicationStatusInput = z.infer<typeof UpdateApplicationStatusSchema>;
 export type CreateReviewInput = z.infer<typeof CreateReviewSchema>;
+export type CreateConversationInput = z.infer<typeof CreateConversationSchema>;
+export type SendMessageInput = z.infer<typeof SendMessageSchema>;
 export type UserRoleType = (typeof USER_ROLES)[number];
