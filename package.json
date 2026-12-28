@@ -8,6 +8,7 @@
     "packages/*"
   ],
   "scripts": {
+    "eas-build-postinstall": "npm run build --workspace=@ptb/shared",
     "dev:api": "npm run dev --workspace=@ptb/api",
     "dev:web": "npm run dev --workspace=@ptb/web",
     "build": "npm run build --workspace=@ptb/shared && npm run build --workspace=@ptb/db && npm run build --workspace=@ptb/api && npm run build --workspace=@ptb/web",
