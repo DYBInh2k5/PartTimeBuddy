@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  student
+  employer
+  admin
+}
+
+enum Gender {
+  male
+  female
+  other
+}
+
+enum JobCategory {
+  food_service @map("food-service")
+  retail
+  tutoring
+  delivery
+  office_work  @map("office-work")
+  event_staff  @map("event-staff")
+  other
+}
+
+enum SalaryType {
+  hourly
+  daily
+  fixed
+}
+
+enum WorkScheduleType {
+  flexible
+  fixed
+}
+
+enum JobStatus {
+  active
+  paused
+  closed
+  expired
+}
+
+enum ApplicationStatus {
+  pending
+  shortlisted
+  accepted
+  rejected
+  withdrawn
+}
+
+enum NotificationType {
+  job_match
+  application_update
+  new_applicant
+  system
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  role         UserRole
+  fullName     String
+  phone        String?
+  avatarUrl    String?
+  gender       Gender?
+  address      String?
+  city         String?
+  district     String?
+  latitude     Float?
+  longitude    Float?
+  fcmToken     String?
+  isActive     Boolean   @default(true)
+  isVerified   Boolean   @default(false)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  studentProfile  StudentProfile?
+  employerProfile EmployerProfile?
+  refreshTokens   RefreshToken[]
+  postedJobs      Job[]            @relation("EmployerJobs")
+  applications    Application[]    @relation("StudentApplications")
+  reviewsGiven    Review[]         @relation("ReviewsGiven")
+  reviewsReceived Review[]         @relation("ReviewsReceived")
+  notifications   Notification[]
+
+  @@index([role])
+  @@index([city])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model StudentProfile {
+  userId        String   @id
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  university    String?
+  major         String?
+  year          Int?
+  skills        String[] @default([])
+  bio           String?
+  cvUrl         String?
+  points        Int      @default(0)
+  level         Int      @default(1)
+  badges        String[] @default([])
+  completedJobs Int      @default(0)
+
+  availabilities StudentAvailability[]
+}
+
+model StudentAvailability {
+  id        String         @id @default(cuid())
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+  dayOfWeek Int
+  startTime String
+  endTime   String
+
+  @@index([studentId, dayOfWeek])
+}
+
+model EmployerProfile {
+  userId      String  @id
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName String?
+  companySize String?
+  industry    String?
+  description String?
+  website     String?
+  verified    Boolean @default(false)
+}
+
+model Job {
+  id                  String           @id @default(cuid())
+  employerId          String
+  employer            User             @relation("EmployerJobs", fields: [employerId], references: [id], onDelete: Cascade)
+  title               String
+  description         String
+  category            JobCategory
+  address             String
+  city                String
+  district            String?
+  latitude            Float?
+  longitude           Float?
+  salaryType          SalaryType
+  salaryAmount        Int
+  currency            String           @default("VND")
+  workScheduleType    WorkScheduleType
+  totalHoursPerWeek   Int?
+  requiredSkills      String[]         @default([])
+  benefits            String[]         @default([])
+  maxApplicants       Int              @default(10)
+  status              JobStatus        @default(active)
+  views               Int              @default(0)
+  featured            Boolean          @default(false)
+  applicationDeadline DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  applications Application[]
+  reviews      Review[]
+
+  @@index([status, category])
+  @@index([city])
+  @@index([employerId])
+  @@index([latitude, longitude])
+}
+
+model Application {
+  id           String            @id @default(cuid())
+  jobId        String
+  job          Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      User              @relation("StudentApplications", fields: [studentId], references: [id], onDelete: Cascade)
+  status       ApplicationStatus @default(pending)
+  coverMessage String?
+  appliedAt    DateTime          @default(now())
+  reviewedAt   DateTime?
+
+  @@unique([jobId, studentId])
+  @@index([studentId, status])
+  @@index([jobId, status])
+}
+
+model Review {
+  id           String   @id @default(cuid())
+  jobId        String
+  job          Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  reviewerId   String
+  reviewer     User     @relation("ReviewsGiven", fields: [reviewerId], references: [id], onDelete: Cascade)
+  targetUserId String
+  targetUser   User     @relation("ReviewsReceived", fields: [targetUserId], references: [id], onDelete: Cascade)
+  rating       Int
+  comment      String?
+  createdAt    DateTime @default(now())
+
+  @@unique([jobId, reviewerId, targetUserId])
+  @@index([targetUserId])
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  recipientId String
+  recipient   User             @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  type        NotificationType
+  title       String
+  body        String
+  payload     Json?
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  @@index([recipientId, readAt])
+}
