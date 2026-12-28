@@ -43,9 +43,14 @@ export default function MessagesPage() {
 
   useEffect(() => {
     if (!activeId) return;
-    apiFetch<{ messages: MessageItem[] }>(`/conversations/${activeId}/messages`)
-      .then((d) => setMessages(d.messages))
-      .catch(() => undefined);
+    const fetchMsgs = () =>
+      apiFetch<{ messages: MessageItem[] }>(`/conversations/${activeId}/messages`)
+        .then((d) => setMessages(d.messages))
+        .catch(() => undefined);
+
+    fetchMsgs();
+    const timer = setInterval(fetchMsgs, 4000);
+    return () => clearInterval(timer);
   }, [activeId]);
 
   const handleSend = async (e: React.FormEvent) => {

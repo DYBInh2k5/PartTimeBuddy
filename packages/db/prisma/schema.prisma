@@ -89,9 +89,10 @@ model User {
   employerProfile       EmployerProfile?
   refreshTokens         RefreshToken[]
   postedJobs            Job[]            @relation("EmployerJobs")
-  applications          Application[]    @relation("StudentApplications")
+  applications          Application[]     @relation("StudentApplications")
   savedJobs             SavedJob[]
-  studentConversations  Conversation[]   @relation("StudentConversations")
+  attendances           ShiftAttendance[]
+  studentConversations  Conversation[]    @relation("StudentConversations")
   employerConversations Conversation[]   @relation("EmployerConversations")
   sentMessages          Message[]        @relation("SentMessages")
   reviewsGiven          Review[]         @relation("ReviewsGiven")
@@ -183,6 +184,7 @@ model Job {
   shifts        JobShift[]
   applications  Application[]
   savedBy       SavedJob[]
+  attendances   ShiftAttendance[]
   conversations Conversation[]
   reviews       Review[]
 
@@ -292,4 +294,22 @@ model Notification {
   createdAt   DateTime         @default(now())
 
   @@index([recipientId, readAt])
+}
+
+model ShiftAttendance {
+  id          String    @id @default(cuid())
+  jobId       String
+  job         Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  qrToken     String    @unique
+  checkInAt   DateTime?
+  checkOutAt  DateTime?
+  hoursWorked Float     @default(0)
+  pointsAwarded Int     @default(0)
+  status      String    @default("issued") // issued | checked_in | completed
+  createdAt   DateTime  @default(now())
+
+  @@index([jobId, studentId])
+  @@index([studentId, status])
 }

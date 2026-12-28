@@ -4,6 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify from 'fastify';
 import { env } from './config/env.js';
 import { adminRoutes } from './routes/admin.js';
+import { attendanceRoutes } from './routes/attendance.js';
 import { authRoutes } from './routes/auth.js';
 import { conversationRoutes } from './routes/conversations.js';
 import { healthRoutes } from './routes/health.js';
@@ -32,6 +33,7 @@ export function buildApp() {
   app.register(userRoutes, { prefix: '/api/users' });
   app.register(notificationsRoutesCompat);
   app.register(conversationRoutes, { prefix: '/api/conversations' });
+  app.register(attendanceRoutes, { prefix: '/api/attendance' });
   app.register(adminRoutes, { prefix: '/api/admin' });
 
   app.setErrorHandler((error, _request, reply) => {

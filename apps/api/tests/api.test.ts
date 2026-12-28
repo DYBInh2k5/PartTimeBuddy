@@ -57,6 +57,17 @@ describe('Part-Time Buddy API v3', () => {
     assert.equal(res.statusCode, 401);
   });
 
+  it('POST /api/attendance/check-in rejects invalid QR token format with 400', async () => {
+    const studentToken = signAccessToken({ userId: 'student-1', role: 'student' });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/attendance/check-in',
+      headers: { authorization: `Bearer ${studentToken}` },
+      payload: { qrToken: '123' },
+    });
+    assert.equal(res.statusCode, 400);
+  });
+
   it('computeJobMatchScore ranks matching skills, shifts, distance, and verified employer high', () => {
     const result = computeJobMatchScore(
       {

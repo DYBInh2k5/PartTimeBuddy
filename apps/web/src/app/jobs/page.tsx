@@ -44,6 +44,8 @@ export default function JobsPage() {
   const [tab, setTab] = useState<'all' | 'recommended'>('all');
   const [category, setCategory] = useState<JobCategory | ''>('');
   const [search, setSearch] = useState('');
+  const [showMap, setShowMap] = useState(false);
+  const [radiusKm, setRadiusKm] = useState(10);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,6 +60,11 @@ export default function JobsPage() {
         const params = new URLSearchParams();
         if (category) params.set('category', category);
         if (search.trim()) params.set('search', search.trim());
+        if (showMap) {
+          params.set('lat', '10.7769');
+          params.set('lng', '106.7009');
+          params.set('radiusKm', String(radiusKm));
+        }
         const data = await apiFetch<{ jobs: JobItem[] }>(`/jobs?${params.toString()}`);
         setJobs(data.jobs);
       }
@@ -66,7 +73,7 @@ export default function JobsPage() {
     } finally {
       setLoading(false);
     }
-  }, [tab, category, search, user]);
+  }, [tab, category, search, showMap, radiusKm, user]);
 
   useEffect(() => {
     loadJobs();
@@ -144,7 +151,39 @@ export default function JobsPage() {
             >
               Tìm kiếm
             </button>
+            <button
+              type="button"
+              onClick={() => setShowMap((v) => !v)}
+              className={`rounded-xl border px-4 py-2 text-sm font-semibold ${
+                showMap
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {showMap ? 'Ẩn bản đồ' : 'Bản đồ & Bán kính'}
+            </button>
           </div>
+
+          {showMap && (
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-700">
+                <span>Bán kính tìm quanh trung tâm TP.HCM: {radiusKm} km</span>
+                <input
+                  type="range"
+                  min={2}
+                  max={25}
+                  value={radiusKm}
+                  onChange={(e) => setRadiusKm(Number(e.target.value))}
+                  className="w-40 accent-indigo-600"
+                />
+              </div>
+              <iframe
+                title="Bản đồ khu vực việc làm"
+                className="h-52 w-full rounded-lg border border-slate-200"
+                src="https://www.openstreetmap.org/export/embed.html?bbox=106.64%2C10.74%2C106.73%2C10.81&layer=mapnik"
+              />
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-1.5">
             <button

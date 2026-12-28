@@ -36,6 +36,7 @@ export default function ProfilePage() {
   const [university, setUniversity] = useState('');
   const [major, setMajor] = useState('');
   const [skillsText, setSkillsText] = useState('');
+  const [cvUrl, setCvUrl] = useState('');
   const [bio, setBio] = useState('');
   const [availDays, setAvailDays] = useState<number[]>([2, 4, 6]);
   const [companyName, setCompanyName] = useState('');
@@ -110,6 +111,12 @@ export default function ProfilePage() {
             : {}),
         }),
       });
+      if (user?.role === 'student' && cvUrl.trim()) {
+        await apiFetch('/users/cv', {
+          method: 'POST',
+          body: JSON.stringify({ url: cvUrl.trim() }),
+        });
+      }
       setSavedMsg('Đã cập nhật hồ sơ thành công!');
     } finally {
       setSaving(false);
@@ -219,6 +226,19 @@ export default function ProfilePage() {
                     );
                   })}
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700">
+                  Link CV (Google Drive / PDF URL)
+                </label>
+                <input
+                  type="url"
+                  value={cvUrl}
+                  onChange={(e) => setCvUrl(e.target.value)}
+                  placeholder="https://drive.google.com/..."
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
               </div>
 
               <div>

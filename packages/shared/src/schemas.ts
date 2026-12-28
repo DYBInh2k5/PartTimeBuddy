@@ -140,6 +140,21 @@ export const AdminToggleUserStatusSchema = z.object({
   isActive: z.boolean(),
 });
 
+export const CheckInQrSchema = z.object({
+  qrToken: z.string().min(6, 'Mã QR không hợp lệ'),
+});
+
+export const UpdateMediaUrlSchema = z.object({
+  url: z
+    .string()
+    .min(1)
+    .max(500_000)
+    .refine(
+      (v) => v.startsWith('https://') || v.startsWith('http://') || v.startsWith('data:'),
+      'URL hoặc Data URI không hợp lệ'
+    ),
+});
+
 export type RegisterInput = z.infer<typeof RegisterSchema>;
 export type LoginInput = z.infer<typeof LoginSchema>;
 export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;

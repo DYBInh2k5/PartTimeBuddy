@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@ptb/db';
-import { CreateReviewSchema, UpdateProfileSchema } from '@ptb/shared';
+import { CreateReviewSchema, UpdateMediaUrlSchema, UpdateProfileSchema } from '@ptb/shared';
 import { authenticate, requireRole } from '../plugins/auth.js';
 import { fromPrismaCategory } from '../utils/categoryMap.js';
 import { parseOrReply } from '../utils/validation.js';
@@ -192,6 +192,33 @@ export async function userRoutes(app: FastifyInstance) {
     });
 
     return reply.send({ message: 'Cập nhật hồ sơ thành công', user: updated });
+  });
+
+  app.post('/avatar', { preHandler: authenticate }, async (request, reply) => {
+    const body = parseOrReply(UpdateMediaUrlSchema, request.body, reply);
+    if (!body) return;
+
+    const user = await prisma.user.update({
+      where: { id: request.authUser!.userId },
+      data: { avatarUrl: body.url },
+      select: { id: true, avatarUrl: true },
+    });
+
+    return reply.send({ message: 'Cập nhật ảnh đại diện thành công', avatarUrl: user.avatarUrl });
+  });
+
+  app.post('/cv', { preHandler: requireRole('student') }, async (request, reply) => {
+    const body = parseOrReply(UpdateMediaUrlSchema, request.body, reply);
+    if (!body) return;
+
+    const profile = await prisma.studentProfile.upsert({
+      where: { userId: request.authUser!.userId },
+      create: { userId: request.authUser!.userId, cvUrl: body.url },
+      update: { cvUrl: body.url },
+      select: { cvUrl: true },
+    });
+
+    return reply.send({ message: 'Cập nhật CV thành công', cvUrl: profile.cvUrl });
   });
 
   app.get('/applications', { preHandler: requireRole('student') }, async (request, reply) => {
