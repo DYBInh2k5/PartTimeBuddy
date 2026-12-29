@@ -292,4 +292,42 @@ export async function userRoutes(app: FastifyInstance) {
 
     return reply.status(201).send({ message: 'Đánh giá thành công', review });
   });
+
+  app.get('/:userId/reviews', async (request, reply) => {
+    const { userId } = request.params as { userId: string };
+    const [reviews, agg] = await Promise.all([
+      prisma.review.findMany({
+        where: { targetUserId: userId },
+        include: {
+          reviewer: { select: { id: true, fullName: true, role: true } },
+          job: { select: { id: true, title: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+      prisma.review.aggregate({
+        where: { targetUserId: userId },
+        _avg: { rating: true },
+        _count: { rating: true },
+      }),
+    ]);
+
+    return reply.send({
+      average: agg._avg.rating ? Number(agg._avg.rating.toFixed(1)) : 0,
+      count: agg._count.rating,
+      reviews,
+    });
+  });
+
+  app.get('/leaderboard', async (_request, reply) => {
+    const leaders = await prisma.studentProfile.findMany({
+      include: {
+        user: { select: { id: true, fullName: true, city: true, avatarUrl: true } },
+      },
+      orderBy: [{ points: 'desc' }, { completedJobs: 'desc' }],
+      take: 10,
+    });
+
+    return reply.send({ leaders });
+  });
 }

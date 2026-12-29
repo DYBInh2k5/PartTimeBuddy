@@ -10,9 +10,18 @@ interface DashboardData {
   stats: Record<string, number | boolean>;
 }
 
+interface LeaderItem {
+  userId: string;
+  points: number;
+  level: number;
+  completedJobs: number;
+  user: { id: string; fullName: string; city?: string | null };
+}
+
 export default function DashboardPage() {
   const { user, loading: authLoading } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
+  const [leaders, setLeaders] = useState<LeaderItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -20,8 +29,14 @@ export default function DashboardPage() {
       setLoading(false);
       return;
     }
-    apiFetch<DashboardData>('/users/dashboard')
-      .then(setData)
+    Promise.all([
+      apiFetch<DashboardData>('/users/dashboard'),
+      apiFetch<{ leaders: LeaderItem[] }>('/users/leaderboard').catch(() => ({ leaders: [] })),
+    ])
+      .then(([dash, lb]) => {
+        setData(dash);
+        setLeaders(lb.leaders);
+      })
       .finally(() => setLoading(false));
   }, [authLoading, user]);
 
@@ -136,6 +151,31 @@ export default function DashboardPage() {
           </p>
         </Link>
       </div>
+
+      {leaders.length > 0 && (
+        <section className="mt-8 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+          <h2 className="text-base font-bold text-slate-900">Bảng xếp hạng Sinh viên Uy tín</h2>
+          <div className="mt-4 space-y-2">
+            {leaders.map((l, idx) => (
+              <div
+                key={l.userId}
+                className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-2.5 text-sm"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
+                    {idx + 1}
+                  </span>
+                  <span className="font-semibold text-slate-900">{l.user.fullName}</span>
+                  <span className="text-xs text-slate-500">Lv.{l.level}</span>
+                </div>
+                <span className="font-bold text-emerald-700">
+                  {l.points} điểm • {l.completedJobs} ca
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </main>
   );
 }

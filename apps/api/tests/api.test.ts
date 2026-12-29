@@ -78,6 +78,15 @@ describe('Part-Time Buddy API v3', () => {
     assert.equal(res.statusCode, 403);
   });
 
+  it('POST /api/users/:userId/reviews returns 401 without token', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/users/u1/reviews',
+      payload: { jobId: 'j1', rating: 5 },
+    });
+    assert.equal(res.statusCode, 401);
+  });
+
   it('computeJobMatchScore ranks matching skills, shifts, distance, and verified employer high', () => {
     const result = computeJobMatchScore(
       {

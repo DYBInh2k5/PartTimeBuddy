@@ -29,11 +29,23 @@ interface JobDetail {
   };
 }
 
+interface ReviewSummary {
+  average: number;
+  count: number;
+  reviews: Array<{
+    id: string;
+    rating: number;
+    comment?: string | null;
+    reviewer: { fullName: string };
+  }>;
+}
+
 export default function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { user } = useAuth();
   const [job, setJob] = useState<JobDetail | null>(null);
+  const [reviewsData, setReviewsData] = useState<ReviewSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [coverMessage, setCoverMessage] = useState('');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -42,7 +54,14 @@ export default function JobDetailPage() {
 
   useEffect(() => {
     apiFetch<{ job: JobDetail }>(`/jobs/${id}`)
-      .then((d) => setJob(d.job))
+      .then((d) => {
+        setJob(d.job);
+        if (d.job.employer?.id) {
+          apiFetch<ReviewSummary>(`/users/${d.job.employer.id}/reviews`)
+            .then(setReviewsData)
+            .catch(() => undefined);
+        }
+      })
       .catch((err) => setError(err instanceof Error ? err.message : 'Không tải được việc làm'))
       .finally(() => setLoading(false));
   }, [id]);
@@ -180,6 +199,28 @@ export default function JobDetailPage() {
             </div>
           )}
         </div>
+
+        {reviewsData && reviewsData.count > 0 && (
+          <div className="mt-8 border-t border-slate-100 pt-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">Đánh giá Nhà tuyển dụng</h2>
+              <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">
+                {reviewsData.average}★ ({reviewsData.count} đánh giá)
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {reviewsData.reviews.slice(0, 4).map((r) => (
+                <div key={r.id} className="rounded-xl bg-slate-50 p-3 text-xs">
+                  <div className="flex justify-between font-semibold text-slate-800">
+                    <span>{r.reviewer.fullName}</span>
+                    <span className="text-amber-600">{r.rating}★</span>
+                  </div>
+                  {r.comment && <p className="mt-1 text-slate-600">{r.comment}</p>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {user?.role === 'student' && (
           <form onSubmit={handleApply} className="mt-8 border-t border-slate-100 pt-6">
